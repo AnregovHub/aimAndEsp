@@ -1,0 +1,463 @@
+--[[
+    FARTYNA OS GENERATED SCRIPT
+    Target: Universal Aimbot & ESP
+    Platform: Mobile/PC
+    Visuals: RGB, Tweening, Draggable
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local Camera = Workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- // SETTINGS // --
+local Settings = {
+    Aimbot = false,
+    ESP = false,
+    FOVSize = 150, -- Радиус круга
+    AimSmoothness = 1, -- 1 = Железобетонно (как просил), меньше = плавно
+    WallCheck = true,
+    Prediction = 0.15, -- Упреждение (мини-телепортации)
+    TeamCheck = true -- Не наводиться на своих
+}
+
+-- // UI VARIABLES // --
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local TopBar = Instance.new("Frame")
+local UIStroke = Instance.new("UIStroke")
+local MinimizeBtn = Instance.new("TextButton")
+local ContentFrame = Instance.new("Frame")
+local AimBtn = Instance.new("TextButton")
+local EspBtn = Instance.new("TextButton")
+local SliderBg = Instance.new("Frame")
+local SliderBtn = Instance.new("TextButton")
+local FOVCircle = Drawing and Drawing.new("Circle") or nil -- Fallback logic below
+local MinimizedIcon = Instance.new("TextButton")
+
+-- Защита имени GUI
+ScreenGui.Name = game:GetService("HttpService"):GenerateGUID(false)
+ScreenGui.Parent = game:GetService("CoreGui") or LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false
+
+-- // RGB LOGIC // --
+task.spawn(function()
+    local hue = 0
+    while true do
+        hue = hue + 0.01
+        if hue > 1 then hue = 0 end
+        UIStroke.Color = Color3.fromHSV(hue, 1, 1)
+        TopBar.BackgroundColor3 = Color3.fromHSV(hue, 0.8, 0.5)
+        task.wait(0.05)
+    end
+end)
+
+-- // UI CONSTRUCTION // --
+
+-- 1. Main Frame
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.Position = UDim2.new(0.5, -100, 0.5, -75)
+MainFrame.Size = UDim2.new(0, 220, 0, 250)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+
+-- RGB Stroke
+UIStroke.Parent = MainFrame
+UIStroke.Thickness = 3
+UIStroke.Transparency = 0
+
+-- 2. Top Bar (Draggable Area)
+TopBar.Name = "TopBar"
+TopBar.Parent = MainFrame
+TopBar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TopBar.Size = UDim2.new(1, 0, 0, 30)
+TopBar.BorderSizePixel = 0
+
+local Title = Instance.new("TextLabel")
+Title.Parent = TopBar
+Title.Text = "FARTYNA OS"
+Title.Size = UDim2.new(1, -30, 1, 0)
+Title.BackgroundTransparency = 1
+Title.TextColor3 = Color3.new(1,1,1)
+Title.Font = Enum.Font.Code
+Title.TextSize = 14
+
+-- 3. Minimize Button (-)
+MinimizeBtn.Parent = TopBar
+MinimizeBtn.Text = "-"
+MinimizeBtn.Size = UDim2.new(0, 30, 0, 30)
+MinimizeBtn.Position = UDim2.new(1, -30, 0, 0)
+MinimizeBtn.BackgroundTransparency = 1
+MinimizeBtn.TextColor3 = Color3.new(1,1,1)
+MinimizeBtn.TextSize = 20
+
+-- 4. Content Area
+ContentFrame.Parent = MainFrame
+ContentFrame.Position = UDim2.new(0, 10, 0, 40)
+ContentFrame.Size = UDim2.new(1, -20, 1, -50)
+ContentFrame.BackgroundTransparency = 1
+
+-- Buttons Helper
+local function createBtn(name, text, yPos, callback)
+    local btn = Instance.new("TextButton")
+    btn.Parent = ContentFrame
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.Position = UDim2.new(0, 0, 0, yPos)
+    btn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Text = text
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 16
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = btn
+    
+    btn.MouseButton1Click:Connect(function()
+        callback(btn)
+    end)
+    return btn
+end
+
+-- Aimbot Button
+AimBtn = createBtn("AimBtn", "AIMBOT: OFF", 0, function(self)
+    Settings.Aimbot = not Settings.Aimbot
+    self.Text = Settings.Aimbot and "AIMBOT: ON" or "AIMBOT: OFF"
+    self.BackgroundColor3 = Settings.Aimbot and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(45, 45, 45)
+end)
+
+-- ESP Button
+EspBtn = createBtn("EspBtn", "ESP: OFF", 45, function(self)
+    Settings.ESP = not Settings.ESP
+    self.Text = Settings.ESP and "ESP: ON" or "ESP: OFF"
+    self.BackgroundColor3 = Settings.ESP and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(45, 45, 45)
+end)
+
+-- FOV Slider
+local SliderLabel = Instance.new("TextLabel")
+SliderLabel.Parent = ContentFrame
+SliderLabel.Text = "FOV Size: " .. Settings.FOVSize
+SliderLabel.Position = UDim2.new(0, 0, 0, 100)
+SliderLabel.Size = UDim2.new(1, 0, 0, 20)
+SliderLabel.BackgroundTransparency = 1
+SliderLabel.TextColor3 = Color3.new(1,1,1)
+
+SliderBg.Parent = ContentFrame
+SliderBg.BackgroundColor3 = Color3.fromRGB(60,60,60)
+SliderBg.Position = UDim2.new(0, 0, 0, 125)
+SliderBg.Size = UDim2.new(1, 0, 0, 10)
+Instance.new("UICorner", SliderBg).CornerRadius = UDim.new(1,0)
+
+SliderBtn.Parent = SliderBg
+SliderBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+SliderBtn.Size = UDim2.new(0, 20, 0, 20)
+SliderBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+SliderBtn.Position = UDim2.new(0.5, 0, 0.5, 0)
+Instance.new("UICorner", SliderBtn).CornerRadius = UDim.new(1,0)
+SliderBtn.Text = ""
+
+-- Minimized Icon (Square)
+MinimizedIcon.Name = "OpenBtn"
+MinimizedIcon.Parent = ScreenGui
+MinimizedIcon.Size = UDim2.new(0, 50, 0, 50)
+MinimizedIcon.Position = UDim2.new(0.1, 0, 0.1, 0) -- Дефолтная позиция
+MinimizedIcon.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MinimizedIcon.Text = "OS"
+MinimizedIcon.TextColor3 = Color3.new(1,1,1)
+MinimizedIcon.Visible = false
+MinimizedIcon.Font = Enum.Font.Code
+Instance.new("UICorner", MinimizedIcon).CornerRadius = UDim.new(0, 12)
+local MiniStroke = UIStroke:Clone()
+MiniStroke.Parent = MinimizedIcon
+
+-- // FUNCTIONALITY: DRAGGING // --
+local function makeDraggable(frame, handle)
+    local dragging, dragInput, dragStart, startPos
+    
+    local function update(input)
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+    
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            update(input)
+        end
+    end)
+end
+
+makeDraggable(MainFrame, TopBar)
+makeDraggable(MinimizedIcon, MinimizedIcon)
+
+-- // FUNCTIONALITY: ANIMATIONS // --
+MinimizeBtn.MouseButton1Click:Connect(function()
+    -- Анимация закрытия
+    local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    
+    local closeTween = TweenService:Create(MainFrame, tweenInfo, {Size = UDim2.new(0,0,0,0), BackgroundTransparency = 1})
+    -- Скрываем содержимое сразу чтобы не плющило
+    for _, v in pairs(MainFrame:GetDescendants()) do
+        if v:IsA("GuiObject") then
+           TweenService:Create(v, TweenInfo.new(0.3), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+        end
+    end
+    closeTween:Play()
+    
+    closeTween.Completed:Connect(function()
+        MainFrame.Visible = false
+        MinimizedIcon.Position = MainFrame.Position -- Появляется там где исчезло окно
+        MinimizedIcon.Visible = true
+        MinimizedIcon.Size = UDim2.new(0,0,0,0)
+        TweenService:Create(MinimizedIcon, tweenInfo, {Size = UDim2.new(0,50,0,50)}):Play()
+    end)
+end)
+
+MinimizedIcon.MouseButton1Click:Connect(function()
+    local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    
+    local iconTween = TweenService:Create(MinimizedIcon, tweenInfo, {Size = UDim2.new(0,0,0,0)})
+    iconTween:Play()
+    
+    iconTween.Completed:Connect(function()
+        MinimizedIcon.Visible = false
+        MainFrame.Visible = true
+        MainFrame.Position = MinimizedIcon.Position
+        
+        -- Восстанавливаем прозрачность
+        local openTween = TweenService:Create(MainFrame, tweenInfo, {Size = UDim2.new(0, 220, 0, 250), BackgroundTransparency = 0})
+        openTween:Play()
+        
+        for _, v in pairs(MainFrame:GetDescendants()) do
+            if v:IsA("GuiObject") and v.Name ~= "Shadow" then
+                -- Восстанавливаем элементы (упрощенно)
+                if v:IsA("TextLabel") or v:IsA("TextButton") then
+                     TweenService:Create(v, TweenInfo.new(0.5), {TextTransparency = 0}):Play()
+                end
+                if v ~= ContentFrame then
+                     TweenService:Create(v, TweenInfo.new(0.5), {BackgroundTransparency = (v == Title or v == MinimizeBtn or v == SliderLabel) and 1 or 0}):Play()
+                end
+            end
+        end
+    end)
+end)
+
+-- // FUNCTIONALITY: SLIDER LOGIC // --
+SliderBtn.MouseButton1Down:Connect(function()
+    local mouse = LocalPlayer:GetMouse()
+    local moveConnection
+    local releaseConnection
+    
+    moveConnection = RunService.RenderStepped:Connect(function()
+        local relX = math.clamp(mouse.X - SliderBg.AbsolutePosition.X, 0, SliderBg.AbsoluteSize.X)
+        local percent = relX / SliderBg.AbsoluteSize.X
+        
+        SliderBtn.Position = UDim2.new(percent, 0, 0.5, 0)
+        Settings.FOVSize = math.floor(percent * 500) + 50 -- От 50 до 550
+        SliderLabel.Text = "FOV Size: " .. Settings.FOVSize
+    end)
+    
+    releaseConnection = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            moveConnection:Disconnect()
+            releaseConnection:Disconnect()
+        end
+    end)
+end)
+
+-- // FOV CIRCLE VISUAL // --
+if Drawing then
+    FOVCircle = Drawing.new("Circle")
+    FOVCircle.Color = Color3.fromRGB(255, 255, 255)
+    FOVCircle.Thickness = 1
+    FOVCircle.NumSides = 60
+    FOVCircle.Radius = Settings.FOVSize
+    FOVCircle.Filled = false
+    FOVCircle.Visible = false
+    FOVCircle.Transparency = 1
+else
+    -- Fallback for no Drawing API (Basic GUIs dont support circles well easily without images, skipping visual circle if no API)
+    warn("Executor does not support Drawing API. FOV Circle invisible.")
+end
+
+RunService.RenderStepped:Connect(function()
+    if FOVCircle then
+        FOVCircle.Visible = Settings.Aimbot
+        FOVCircle.Radius = Settings.FOVSize
+        FOVCircle.Position = UserInputService:GetMouseLocation()
+    end
+end)
+
+-- // AIMBOT LOGIC // --
+local function isVisible(targetPart)
+    if not Settings.WallCheck then return true end
+    local origin = Camera.CFrame.Position
+    local direction = targetPart.Position - origin
+    local raycastParams = RaycastParams.new()
+    raycastParams.FilterDescendantsInstances = {LocalPlayer.Character}
+    raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+    raycastParams.IgnoreWater = true
+    
+    local result = Workspace:Raycast(origin, direction, raycastParams)
+    if result and result.Instance:IsDescendantOf(targetPart.Parent) then
+        return true
+    end
+    return false
+end
+
+local function getClosestPlayer()
+    local closest = nil
+    local shortestDistance = Settings.FOVSize
+    local mousePos = UserInputService:GetMouseLocation()
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("Humanoid") then
+            if player.Character.Humanoid.Health > 0 then
+                if Settings.TeamCheck and player.Team == LocalPlayer.Team then continue end
+                
+                local pos, onScreen = Camera:WorldToViewportPoint(player.Character.Head.Position)
+                
+                if onScreen then
+                    local magnitude = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude
+                    
+                    if magnitude < shortestDistance then
+                        if isVisible(player.Character.Head) then
+                            closest = player.Character.Head
+                            shortestDistance = magnitude
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+RunService.RenderStepped:Connect(function()
+    if Settings.Aimbot then
+        local targetHead = getClosestPlayer()
+        if targetHead then
+            local targetVel = targetHead.Parent.HumanoidRootPart.Velocity
+            local predictedPos = targetHead.Position + (targetVel * Settings.Prediction)
+            
+            -- Железобетонный лок (CFrame)
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, predictedPos)
+        end
+    end
+end)
+
+-- // ESP LOGIC // --
+local ESP_HOLDER = Instance.new("Folder", ScreenGui)
+ESP_HOLDER.Name = "ESP_HOLDER"
+
+local function createEsp(player)
+    if player == LocalPlayer then return end
+    
+    local function updater()
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "ESP_Highlight"
+        highlight.FillColor = Color3.fromRGB(255, 0, 0)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+        highlight.FillTransparency = 0.5
+        highlight.OutlineTransparency = 0
+        highlight.Parent = ESP_HOLDER
+        
+        -- Линии (Tracers)
+        local attachment1 = Instance.new("Attachment")
+        local beam = Instance.new("Beam")
+        beam.Color = ColorSequence.new(Color3.fromRGB(255, 0, 0))
+        beam.FaceCamera = true
+        beam.Width0 = 0.1
+        beam.Width1 = 0.1
+        beam.Parent = ESP_HOLDER
+        
+        local charConn
+        local function onChar(char)
+            if not Settings.ESP then 
+                highlight.Adornee = nil 
+                beam.Enabled = false
+                return 
+            end
+            
+            highlight.Adornee = char
+            
+            -- Setup Tracers
+            local hrp = char:WaitForChild("HumanoidRootPart", 5)
+            if hrp then
+                attachment1.Parent = hrp
+                
+                local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                local myAtt = myRoot and myRoot:FindFirstChild("RootAttachment")
+                
+                if not myAtt and myRoot then
+                    myAtt = Instance.new("Attachment", myRoot)
+                end
+                
+                if myAtt then
+                    beam.Attachment0 = myAtt
+                    beam.Attachment1 = attachment1
+                    beam.Enabled = true
+                end
+            end
+        end
+        
+        if player.Character then onChar(player.Character) end
+        charConn = player.CharacterAdded:Connect(onChar)
+        
+        -- Loop check visibility
+        RunService.RenderStepped:Connect(function()
+            if not player.Parent then 
+                highlight:Destroy()
+                beam:Destroy()
+                if charConn then charConn:Disconnect() end
+                return 
+            end
+            
+            if Settings.ESP then
+                if highlight.Adornee ~= player.Character then
+                    onChar(player.Character)
+                end
+                beam.Enabled = true
+                
+                -- Обновление трейсера (если мы ресетнулись)
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    local myRoot = LocalPlayer.Character.HumanoidRootPart
+                    local myAtt = myRoot:FindFirstChild("RootAttachment") or Instance.new("Attachment", myRoot)
+                    beam.Attachment0 = myAtt
+                end
+            else
+                highlight.Adornee = nil
+                beam.Enabled = false
+            end
+        end)
+    end
+    task.spawn(updater)
+end
+
+for _, p in pairs(Players:GetPlayers()) do createEsp(p) end
+Players.PlayerAdded:Connect(createEsp)
